@@ -54,7 +54,7 @@ client.on(Events.MessageCreate, async (message) => {
   const channel = message.channel as TextChannel;
 
   try {
-    await channel.setTopic(`Current Squad: ${squadId}`);
+    await channel.setTopic(`https://narrow.one/${squadId}`);
     console.log(`Set channel topic to: Current Squad: ${squadId}`);
   } catch (err) {
     console.error("Failed to set channel topic:", err);
