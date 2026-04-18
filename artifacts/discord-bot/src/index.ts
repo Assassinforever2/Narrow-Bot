@@ -27,15 +27,25 @@ const client = new Client({
 
 /**
  * Validate a Narrow One squad ID.
- * Narrow One squad IDs are 4-character alphanumeric codes (letters + digits),
- * case-insensitive. Examples: "ab12", "XY9Z".
+ * Accepts:
+ *  - A message that is exactly a 4-character alphanumeric code
+ *  - A message like "join XXXX" or "Join XXXX" (case-insensitive)
  */
 function isValidSquadId(text: string): string | null {
   const trimmed = text.trim();
-  const match = trimmed.match(/\b([A-Za-z0-9]{4})\b/);
-  if (match) {
-    return match[1].toUpperCase();
+
+  // Exact 4-char alphanumeric message
+  const exactMatch = trimmed.match(/^([A-Za-z0-9]{4})$/);
+  if (exactMatch) {
+    return exactMatch[1].toUpperCase();
   }
+
+  // "join XXXX" pattern (case-insensitive)
+  const joinMatch = trimmed.match(/^[Jj]oin\s+([A-Za-z0-9]{4})$/i);
+  if (joinMatch) {
+    return joinMatch[1].toUpperCase();
+  }
+
   return null;
 }
 
