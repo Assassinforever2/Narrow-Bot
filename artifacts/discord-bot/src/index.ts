@@ -1,0 +1,64 @@
+import {
+  Client,
+  GatewayIntentBits,
+  Events,
+  type TextChannel,
+} from "discord.js";
+
+const TOKEN = process.env.DISCORD_BOT_TOKEN;
+if (!TOKEN) {
+  console.error("DISCORD_BOT_TOKEN is not set");
+  process.exit(1);
+}
+
+const WATCH_CHANNEL_ID = process.env.DISCORD_CHANNEL_ID;
+if (!WATCH_CHANNEL_ID) {
+  console.error("DISCORD_CHANNEL_ID is not set");
+  process.exit(1);
+}
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
+});
+
+/**
+ * Validate a Narrow One squad ID.
+ * Narrow One squad IDs are 6-character alphanumeric codes (letters + digits),
+ * case-insensitive. Examples seen in the community: "abc123", "XY9Z2K".
+ */
+function isValidSquadId(text: string): string | null {
+  const trimmed = text.trim();
+  const match = trimmed.match(/\b([A-Za-z0-9]{6})\b/);
+  if (match) {
+    return match[1].toUpperCase();
+  }
+  return null;
+}
+
+client.once(Events.ClientReady, (readyClient) => {
+  console.log(`Logged in as ${readyClient.user.tag}`);
+  console.log(`Watching channel ID: ${WATCH_CHANNEL_ID}`);
+});
+
+client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot) return;
+  if (message.channelId !== WATCH_CHANNEL_ID) return;
+
+  const squadId = isValidSquadId(message.content);
+  if (!squadId) return;
+
+  const channel = message.channel as TextChannel;
+
+  try {
+    await channel.setTopic(`Current Squad: ${squadId}`);
+    console.log(`Set channel topic to: Current Squad: ${squadId}`);
+  } catch (err) {
+    console.error("Failed to set channel topic:", err);
+  }
+});
+
+client.login(TOKEN);
