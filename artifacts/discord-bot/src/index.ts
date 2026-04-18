@@ -41,7 +41,7 @@ function isValidSquadId(text: string): string | null {
   }
 
   // "join XXXX" pattern (case-insensitive)
-  const joinMatch = trimmed.match(/^[Jj]oin\s+([A-Za-z0-9]{4})$/i);
+  const joinMatch = trimmed.match(/^join\s+([A-Za-z0-9]{4})$/i);
   if (joinMatch) {
     return joinMatch[1].toUpperCase();
   }
@@ -61,13 +61,30 @@ client.on(Events.MessageCreate, async (message) => {
   const squadId = isValidSquadId(message.content);
   if (!squadId) return;
 
+  const link = `https://narrow.one/${squadId}`;
+  console.log(`Detected squad ID: ${squadId}`);
+
   const channel = message.channel as TextChannel;
 
+  // React to confirm detection
   try {
-    await channel.setTopic(`https://narrow.one/${squadId}`);
-    console.log(`Set channel topic to: Current Squad: ${squadId}`);
+    await message.react("✅");
+  } catch (err) {
+    console.error("Failed to react to message:", err);
+  }
+
+  // Update channel topic
+  try {
+    await channel.setTopic(link);
+    console.log(`Set channel topic to: ${link}`);
   } catch (err) {
     console.error("Failed to set channel topic:", err);
+    // Fall back to posting the link as a message
+    try {
+      await channel.send(`Squad link: ${link}`);
+    } catch (sendErr) {
+      console.error("Failed to send fallback message:", sendErr);
+    }
   }
 });
 
