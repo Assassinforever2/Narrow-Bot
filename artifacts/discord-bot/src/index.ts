@@ -27,12 +27,12 @@ const client = new Client({
 
 /**
  * Validate a Narrow One squad ID.
- * Narrow One squad IDs are 6-character alphanumeric codes (letters + digits),
- * case-insensitive. Examples seen in the community: "abc123", "XY9Z2K".
+ * Narrow One squad IDs are 4-character alphanumeric codes (letters + digits),
+ * case-insensitive. Examples: "ab12", "XY9Z".
  */
 function isValidSquadId(text: string): string | null {
   const trimmed = text.trim();
-  const match = trimmed.match(/\b([A-Za-z0-9]{6})\b/);
+  const match = trimmed.match(/\b([A-Za-z0-9]{4})\b/);
   if (match) {
     return match[1].toUpperCase();
   }
