@@ -34,15 +34,15 @@ const client = new Client({
 function isValidSquadId(text: string): string | null {
   const trimmed = text.trim();
 
-  // Exact 4-char alphanumeric message
+  // Exact 4-char alphanumeric message — must contain at least one digit
   const exactMatch = trimmed.match(/^([A-Za-z0-9]{4})$/);
-  if (exactMatch) {
+  if (exactMatch && /\d/.test(exactMatch[1])) {
     return exactMatch[1].toUpperCase();
   }
 
-  // "join XXXX" pattern (case-insensitive)
+  // "join XXXX" pattern (case-insensitive) — must contain at least one digit
   const joinMatch = trimmed.match(/^join\s+([A-Za-z0-9]{4})$/i);
-  if (joinMatch) {
+  if (joinMatch && /\d/.test(joinMatch[1])) {
     return joinMatch[1].toUpperCase();
   }
 
