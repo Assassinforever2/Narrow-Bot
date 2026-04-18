@@ -66,13 +66,6 @@ client.on(Events.MessageCreate, async (message) => {
 
   const channel = message.channel as TextChannel;
 
-  // React to confirm detection
-  try {
-    await message.react("✅");
-  } catch (err) {
-    console.error("Failed to react to message:", err);
-  }
-
   // Update channel topic
   try {
     await channel.setTopic(link);
