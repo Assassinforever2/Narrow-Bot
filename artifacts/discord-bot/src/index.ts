@@ -47,9 +47,9 @@ const client = new Client({
  */
 function extractAndValidate(raw: string): string | null {
   const code = raw.toUpperCase();
-  if (!/^[A-Z0-9]{4}$/.test(code)) return null;
-  if (/[AEIOU]/.test(code)) return null;
-  if (/0/.test(code)) return null;
+  // Only consonants (no vowels) and digits 1, 2, 3, 7, 8, 9
+  // Excluded: vowels A E I O U and digits 0 4 5 6
+  if (!/^[BCDFGHJKLMNPQRSTVWXYZ123789]{4}$/.test(code)) return null;
   return code;
 }
 
