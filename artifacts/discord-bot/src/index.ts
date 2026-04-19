@@ -44,6 +44,14 @@ const STRIKE_ROLES: Record<number, string> = {
   5: "1460739611851493438",
 };
 
+// Roles allowed to use /add strike
+const ALLOWED_ROLES = new Set([
+  "1489083635494551552",
+  "1453539133044691106",
+  "1439720773077045349",
+  "1439720100801548328",
+]);
+
 // Timeout durations in milliseconds for each strike level
 const STRIKE_TIMEOUTS: Record<number, number> = {
   1: 10 * 60 * 1000,           // 10 minutes
@@ -234,6 +242,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const cmd = interaction as ChatInputCommandInteraction;
 
     if (cmd.commandName === "add" && cmd.options.getSubcommand() === "strike") {
+      // Check if the invoker has an allowed role
+      const member = await cmd.guild?.members.fetch(cmd.user.id);
+      const hasPermission = member?.roles.cache.some((r) => ALLOWED_ROLES.has(r.id));
+      if (!hasPermission) {
+        await cmd.reply({ content: "You don't have permission to use this command.", ephemeral: true });
+        return;
+      }
+
       const target = cmd.options.getUser("user", true);
       const strikes = loadStrikes();
       const current = strikes[target.id] ?? 0;
