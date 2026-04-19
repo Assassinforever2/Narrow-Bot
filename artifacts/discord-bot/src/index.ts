@@ -34,6 +34,16 @@ if (!GENERAL_CHANNEL_ID) {
 
 const WATCHED_CHANNELS = new Set([WATCH_CHANNEL_ID, GENERAL_CHANNEL_ID]);
 
+// --- Strike roles ---
+
+const STRIKE_ROLES: Record<number, string> = {
+  1: "1460738100232716328",
+  2: "1460739177812459705",
+  3: "1460739376479866953",
+  4: "1460739446172418121",
+  5: "1460739611851493438",
+};
+
 // --- Strike storage ---
 
 const STRIKES_FILE = "strikes.json";
@@ -222,8 +232,27 @@ client.on(Events.InteractionCreate, async (interaction) => {
       strikes[target.id] = newCount;
       saveStrikes(strikes);
 
+      // Update strike roles
+      const guild = cmd.guild;
+      if (guild) {
+        try {
+          const member = await guild.members.fetch(target.id);
+          // Remove previous strike role
+          if (current >= 1 && STRIKE_ROLES[current]) {
+            await member.roles.remove(STRIKE_ROLES[current]);
+          }
+          // Add new strike role
+          if (STRIKE_ROLES[newCount]) {
+            await member.roles.add(STRIKE_ROLES[newCount]);
+          }
+        } catch (err) {
+          console.error("Failed to update roles:", err);
+        }
+      }
+
+      const roleNote = newCount > 5 ? ` (no role above Strike 5)` : "";
       await cmd.reply({
-        content: `${target} now has **Strike ${newCount}**.`,
+        content: `${target} now has **Strike ${newCount}**.${roleNote}`,
         allowedMentions: { users: [target.id] },
       });
     }
