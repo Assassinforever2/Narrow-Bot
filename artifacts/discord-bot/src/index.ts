@@ -78,6 +78,25 @@ function saveStrikes(strikes: Record<string, number>) {
   writeFileSync(STRIKES_FILE, JSON.stringify(strikes, null, 2));
 }
 
+// --- Code history storage ---
+
+const CODES_FILE = "codes.json";
+
+function loadCodes(): string[] {
+  if (!existsSync(CODES_FILE)) return [];
+  try {
+    return JSON.parse(readFileSync(CODES_FILE, "utf-8"));
+  } catch {
+    return [];
+  }
+}
+
+function saveCode(code: string) {
+  const codes = loadCodes();
+  codes.push(code);
+  writeFileSync(CODES_FILE, JSON.stringify(codes, null, 2));
+}
+
 // --- Discord client ---
 
 const client = new Client({
@@ -113,6 +132,7 @@ function parseSquadId(text: string): string | null {
 
 async function setTopic(channel: TextChannel, squadId: string) {
   const link = `https://narrow.one/${squadId}`;
+  saveCode(squadId);
   try {
     await channel.send(`Squad code ${squadId} will be set as the topic`);
   } catch (err) {
@@ -152,6 +172,17 @@ async function registerCommands(clientId: string, guildId: string) {
               required: true,
             },
           ],
+        },
+      ],
+    },
+    {
+      name: "previous",
+      description: "Get previous information",
+      options: [
+        {
+          name: "code",
+          description: "Show the previous squad code",
+          type: ApplicationCommandOptionType.Subcommand,
         },
       ],
     },
@@ -302,6 +333,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await cmd.reply({
         content: `${target} now has **Strike ${newCount}**.${timeoutNote}`,
         allowedMentions: { users: [target.id] },
+      });
+    }
+
+    if (cmd.commandName === "previous" && cmd.options.getSubcommand() === "code") {
+      const codes = loadCodes();
+      if (codes.length < 2) {
+        await cmd.reply({ content: "There is no previous code on record yet.", ephemeral: true });
+        return;
+      }
+      const previousCode = codes[codes.length - 2];
+      await cmd.reply({
+        content: `The previous squad code was \`${previousCode}\` — https://narrow.one/${previousCode}`,
+        ephemeral: true,
       });
     }
   }
