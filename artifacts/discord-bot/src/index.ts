@@ -44,6 +44,15 @@ const STRIKE_ROLES: Record<number, string> = {
   5: "1460739611851493438",
 };
 
+// Timeout durations in milliseconds for each strike level
+const STRIKE_TIMEOUTS: Record<number, number> = {
+  1: 10 * 60 * 1000,           // 10 minutes
+  2: 30 * 60 * 1000,           // 30 minutes
+  3: 2 * 60 * 60 * 1000,       // 2 hours
+  4: 12 * 60 * 60 * 1000,      // 12 hours
+  5: 24 * 60 * 60 * 1000,      // 1 day
+};
+
 // --- Strike storage ---
 
 const STRIKES_FILE = "strikes.json";
@@ -232,11 +241,23 @@ client.on(Events.InteractionCreate, async (interaction) => {
       strikes[target.id] = newCount;
       saveStrikes(strikes);
 
-      // Update strike roles
       const guild = cmd.guild;
       if (guild) {
         try {
           const member = await guild.members.fetch(target.id);
+
+          // If already at strike 5, kick them
+          if (current >= 5) {
+            await member.kick(`Reached maximum strikes (${current} strikes)`);
+            strikes[target.id] = 0;
+            saveStrikes(strikes);
+            await cmd.reply({
+              content: `${target} had **Strike ${current}** and has been **kicked** from the server.`,
+              allowedMentions: { users: [target.id] },
+            });
+            return;
+          }
+
           // Remove previous strike role
           if (current >= 1 && STRIKE_ROLES[current]) {
             await member.roles.remove(STRIKE_ROLES[current]);
@@ -245,14 +266,25 @@ client.on(Events.InteractionCreate, async (interaction) => {
           if (STRIKE_ROLES[newCount]) {
             await member.roles.add(STRIKE_ROLES[newCount]);
           }
+          // Apply timeout
+          if (STRIKE_TIMEOUTS[newCount]) {
+            await member.timeout(STRIKE_TIMEOUTS[newCount], `Strike ${newCount}`);
+          }
         } catch (err) {
-          console.error("Failed to update roles:", err);
+          console.error("Failed to apply strike:", err);
         }
       }
 
-      const roleNote = newCount > 5 ? ` (no role above Strike 5)` : "";
+      const timeoutLabels: Record<number, string> = {
+        1: "10 minute timeout",
+        2: "30 minute timeout",
+        3: "2 hour timeout",
+        4: "12 hour timeout",
+        5: "1 day timeout",
+      };
+      const timeoutNote = timeoutLabels[newCount] ? ` — ${timeoutLabels[newCount]} applied` : "";
       await cmd.reply({
-        content: `${target} now has **Strike ${newCount}**.${roleNote}`,
+        content: `${target} now has **Strike ${newCount}**.${timeoutNote}`,
         allowedMentions: { users: [target.id] },
       });
     }
