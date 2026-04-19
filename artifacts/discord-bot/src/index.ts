@@ -38,27 +38,35 @@ const client = new Client({
 });
 
 /**
- * Returns:
- *  - { squadId, confirmed: true }  — alphanumeric with at least one digit, treat as definite code
- *  - { squadId, confirmed: false } — all letters, ask for confirmation
- *  - null                          — not a squad ID pattern
+ * Narrow One squad ID rules:
+ *  - Exactly 4 alphanumeric characters
+ *  - No vowels (A, E, I, O, U)
+ *  - No digit 0
+ *
+ * Returns the uppercased code if valid, null otherwise.
  */
-function parseSquadId(text: string): { squadId: string; confirmed: boolean } | null {
+function extractAndValidate(raw: string): string | null {
+  const code = raw.toUpperCase();
+  if (!/^[A-Z0-9]{4}$/.test(code)) return null;
+  if (/[AEIOU]/.test(code)) return null;
+  if (/0/.test(code)) return null;
+  return code;
+}
+
+/**
+ * Parses a message and returns a valid squad ID, or null if not applicable.
+ * Accepts:
+ *  - Exactly a 4-char code
+ *  - "join XXXX" (case-insensitive)
+ */
+function parseSquadId(text: string): string | null {
   const trimmed = text.trim();
 
-  // Exact 4-char alphanumeric
   const exactMatch = trimmed.match(/^([A-Za-z0-9]{4})$/);
-  if (exactMatch) {
-    const code = exactMatch[1].toUpperCase();
-    return { squadId: code, confirmed: /\d/.test(code) };
-  }
+  if (exactMatch) return extractAndValidate(exactMatch[1]);
 
-  // "join XXXX" pattern (case-insensitive) — always treat as confirmed
   const joinMatch = trimmed.match(/^join\s+([A-Za-z0-9]{4})$/i);
-  if (joinMatch) {
-    const code = joinMatch[1].toUpperCase();
-    return { squadId: code, confirmed: true };
-  }
+  if (joinMatch) return extractAndValidate(joinMatch[1]);
 
   return null;
 }
@@ -92,18 +100,11 @@ client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return;
   if (!WATCHED_CHANNELS.has(message.channelId)) return;
 
-  const result = parseSquadId(message.content);
-  if (!result) return;
+  const squadId = parseSquadId(message.content);
+  if (!squadId) return;
 
-  const { squadId, confirmed } = result;
   const channel = message.channel as TextChannel;
 
-  if (confirmed) {
-    await setTopic(channel, squadId);
-    return;
-  }
-
-  // Pure letter word — ask for confirmation
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`confirm_yes_${squadId}_${message.id}`)
@@ -117,7 +118,7 @@ client.on(Events.MessageCreate, async (message) => {
 
   try {
     await message.reply({
-      content: `Is \`${squadId}\` a squad code?`,
+      content: `Is \`${squadId}\` a valid squad code?`,
       components: [row],
     });
   } catch (err) {
