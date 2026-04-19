@@ -21,6 +21,14 @@ if (!WATCH_CHANNEL_ID) {
   process.exit(1);
 }
 
+const GENERAL_CHANNEL_ID = process.env.DISCORD_GENERAL_CHANNEL_ID;
+if (!GENERAL_CHANNEL_ID) {
+  console.error("DISCORD_GENERAL_CHANNEL_ID is not set");
+  process.exit(1);
+}
+
+const WATCHED_CHANNELS = new Set([WATCH_CHANNEL_ID, GENERAL_CHANNEL_ID]);
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -77,7 +85,7 @@ client.once(Events.ClientReady, (readyClient) => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return;
-  if (message.channelId !== WATCH_CHANNEL_ID) return;
+  if (!WATCHED_CHANNELS.has(message.channelId)) return;
 
   const result = parseSquadId(message.content);
   if (!result) return;
