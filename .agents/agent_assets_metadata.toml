@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "bTPl8Q5yv9BgwPBYM4W47"
+uri = "file://discord-bot.tar.gz"
+type = "unspecified"
+title = "Discord Bot Code"
