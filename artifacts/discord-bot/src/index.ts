@@ -66,6 +66,11 @@ function parseSquadId(text: string): { squadId: string; confirmed: boolean } | n
 async function setTopic(channel: TextChannel, squadId: string) {
   const link = `https://narrow.one/${squadId}`;
   try {
+    await channel.send(`Squad code ${squadId} will be set as the topic`);
+  } catch (err) {
+    console.error("Failed to send notification message:", err);
+  }
+  try {
     await channel.setTopic(link);
     console.log(`Set channel topic to: ${link}`);
   } catch (err) {
