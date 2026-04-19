@@ -2,7 +2,11 @@ import {
   Client,
   GatewayIntentBits,
   Events,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   type TextChannel,
+  type ButtonInteraction,
 } from "discord.js";
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -26,27 +30,44 @@ const client = new Client({
 });
 
 /**
- * Validate a Narrow One squad ID.
- * Accepts:
- *  - A message that is exactly a 4-character alphanumeric code
- *  - A message like "join XXXX" or "Join XXXX" (case-insensitive)
+ * Returns:
+ *  - { squadId, confirmed: true }  — alphanumeric with at least one digit, treat as definite code
+ *  - { squadId, confirmed: false } — all letters, ask for confirmation
+ *  - null                          — not a squad ID pattern
  */
-function isValidSquadId(text: string): string | null {
+function parseSquadId(text: string): { squadId: string; confirmed: boolean } | null {
   const trimmed = text.trim();
 
-  // Exact 4-char alphanumeric message — must contain at least one digit
+  // Exact 4-char alphanumeric
   const exactMatch = trimmed.match(/^([A-Za-z0-9]{4})$/);
-  if (exactMatch && /\d/.test(exactMatch[1])) {
-    return exactMatch[1].toUpperCase();
+  if (exactMatch) {
+    const code = exactMatch[1].toUpperCase();
+    return { squadId: code, confirmed: /\d/.test(code) };
   }
 
-  // "join XXXX" pattern (case-insensitive) — must contain at least one digit
+  // "join XXXX" pattern (case-insensitive)
   const joinMatch = trimmed.match(/^join\s+([A-Za-z0-9]{4})$/i);
-  if (joinMatch && /\d/.test(joinMatch[1])) {
-    return joinMatch[1].toUpperCase();
+  if (joinMatch) {
+    const code = joinMatch[1].toUpperCase();
+    return { squadId: code, confirmed: /\d/.test(code) };
   }
 
   return null;
+}
+
+async function setTopic(channel: TextChannel, squadId: string) {
+  const link = `https://narrow.one/${squadId}`;
+  try {
+    await channel.setTopic(link);
+    console.log(`Set channel topic to: ${link}`);
+  } catch (err) {
+    console.error("Failed to set channel topic:", err);
+    try {
+      await channel.send(`Squad link: ${link}`);
+    } catch (sendErr) {
+      console.error("Failed to send fallback message:", sendErr);
+    }
+  }
 }
 
 client.once(Events.ClientReady, (readyClient) => {
@@ -58,26 +79,54 @@ client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return;
   if (message.channelId !== WATCH_CHANNEL_ID) return;
 
-  const squadId = isValidSquadId(message.content);
-  if (!squadId) return;
+  const result = parseSquadId(message.content);
+  if (!result) return;
 
-  const link = `https://narrow.one/${squadId}`;
-  console.log(`Detected squad ID: ${squadId}`);
-
+  const { squadId, confirmed } = result;
   const channel = message.channel as TextChannel;
 
-  // Update channel topic
+  if (confirmed) {
+    await setTopic(channel, squadId);
+    return;
+  }
+
+  // Pure letter word — ask for confirmation
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`confirm_yes_${squadId}_${message.id}`)
+      .setLabel("Yes")
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`confirm_no_${message.id}`)
+      .setLabel("No")
+      .setStyle(ButtonStyle.Danger),
+  );
+
   try {
-    await channel.setTopic(link);
-    console.log(`Set channel topic to: ${link}`);
+    await message.reply({
+      content: `Is \`${squadId}\` a squad code?`,
+      components: [row],
+    });
   } catch (err) {
-    console.error("Failed to set channel topic:", err);
-    // Fall back to posting the link as a message
-    try {
-      await channel.send(`Squad link: ${link}`);
-    } catch (sendErr) {
-      console.error("Failed to send fallback message:", sendErr);
-    }
+    console.error("Failed to send confirmation message:", err);
+  }
+});
+
+client.on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.isButton()) return;
+
+  const btn = interaction as ButtonInteraction;
+  const { customId } = btn;
+
+  if (customId.startsWith("confirm_yes_")) {
+    const parts = customId.split("_");
+    const squadId = parts[2];
+    const channel = btn.channel as TextChannel;
+
+    await btn.update({ content: `Setting squad link to https://narrow.one/${squadId}...`, components: [] });
+    await setTopic(channel, squadId);
+  } else if (customId.startsWith("confirm_no_")) {
+    await btn.update({ content: "Ignored.", components: [] });
   }
 });
 
