@@ -45,11 +45,11 @@ function parseSquadId(text: string): { squadId: string; confirmed: boolean } | n
     return { squadId: code, confirmed: /\d/.test(code) };
   }
 
-  // "join XXXX" pattern (case-insensitive)
+  // "join XXXX" pattern (case-insensitive) — always treat as confirmed
   const joinMatch = trimmed.match(/^join\s+([A-Za-z0-9]{4})$/i);
   if (joinMatch) {
     const code = joinMatch[1].toUpperCase();
-    return { squadId: code, confirmed: /\d/.test(code) };
+    return { squadId: code, confirmed: true };
   }
 
   return null;
