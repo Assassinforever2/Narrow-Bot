@@ -2,12 +2,17 @@ import {
   Client,
   GatewayIntentBits,
   Events,
+  REST,
+  Routes,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ApplicationCommandOptionType,
   type TextChannel,
   type ButtonInteraction,
+  type ChatInputCommandInteraction,
 } from "discord.js";
+import { readFileSync, writeFileSync, existsSync } from "fs";
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 if (!TOKEN) {
@@ -29,6 +34,25 @@ if (!GENERAL_CHANNEL_ID) {
 
 const WATCHED_CHANNELS = new Set([WATCH_CHANNEL_ID, GENERAL_CHANNEL_ID]);
 
+// --- Strike storage ---
+
+const STRIKES_FILE = "strikes.json";
+
+function loadStrikes(): Record<string, number> {
+  if (!existsSync(STRIKES_FILE)) return {};
+  try {
+    return JSON.parse(readFileSync(STRIKES_FILE, "utf-8"));
+  } catch {
+    return {};
+  }
+}
+
+function saveStrikes(strikes: Record<string, number>) {
+  writeFileSync(STRIKES_FILE, JSON.stringify(strikes, null, 2));
+}
+
+// --- Discord client ---
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -37,28 +61,15 @@ const client = new Client({
   ],
 });
 
-/**
- * Narrow One squad ID rules:
- *  - Exactly 4 alphanumeric characters
- *  - No vowels (A, E, I, O, U)
- *  - No digit 0
- *
- * Returns the uppercased code if valid, null otherwise.
- */
+// --- Squad ID validation ---
+
 function extractAndValidate(raw: string): string | null {
   const code = raw.toUpperCase();
-  // Only consonants (no vowels) and digits 1, 2, 3, 7, 8, 9
-  // Excluded: vowels A E I O U and digits 0 4 5 6
+  // Only consonants and digits 1, 2, 3, 7, 8, 9
   if (!/^[BCDFGHJKLMNPQRSTVWXYZ123789]{4}$/.test(code)) return null;
   return code;
 }
 
-/**
- * Parses a message and returns a valid squad ID, or null if not applicable.
- * Accepts:
- *  - Exactly a 4-char code
- *  - "join XXXX" (case-insensitive)
- */
 function parseSquadId(text: string): string | null {
   const trimmed = text.trim();
 
@@ -70,6 +81,8 @@ function parseSquadId(text: string): string | null {
 
   return null;
 }
+
+// --- Topic setter ---
 
 async function setTopic(channel: TextChannel, squadId: string) {
   const link = `https://narrow.one/${squadId}`;
@@ -91,10 +104,60 @@ async function setTopic(channel: TextChannel, squadId: string) {
   }
 }
 
-client.once(Events.ClientReady, (readyClient) => {
+// --- Register slash commands ---
+
+async function registerCommands(clientId: string, guildId: string) {
+  const rest = new REST().setToken(TOKEN!);
+  const commands = [
+    {
+      name: "add",
+      description: "Add something to a user",
+      options: [
+        {
+          name: "strike",
+          description: "Add a strike to a user",
+          type: ApplicationCommandOptionType.Subcommand,
+          options: [
+            {
+              name: "user",
+              description: "The user to add a strike to",
+              type: ApplicationCommandOptionType.User,
+              required: true,
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  try {
+    await rest.put(Routes.applicationGuildCommands(clientId, guildId), {
+      body: commands,
+    });
+    console.log("Slash commands registered.");
+  } catch (err) {
+    console.error("Failed to register slash commands:", err);
+  }
+}
+
+// --- Ready ---
+
+client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
-  console.log(`Watching channel ID: ${WATCH_CHANNEL_ID}`);
+  console.log(`Watching channels: ${[...WATCHED_CHANNELS].join(", ")}`);
+
+  // Get guild ID from the watched channel
+  try {
+    const channel = await readyClient.channels.fetch(WATCH_CHANNEL_ID!);
+    if (channel && "guildId" in channel) {
+      await registerCommands(readyClient.user.id, channel.guildId);
+    }
+  } catch (err) {
+    console.error("Failed to fetch channel for guild ID:", err);
+  }
 });
+
+// --- Message handler (squad codes) ---
 
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return;
@@ -127,21 +190,43 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
+// --- Interaction handler (buttons + slash commands) ---
+
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isButton()) return;
+  // Buttons
+  if (interaction.isButton()) {
+    const btn = interaction as ButtonInteraction;
+    const { customId } = btn;
 
-  const btn = interaction as ButtonInteraction;
-  const { customId } = btn;
+    if (customId.startsWith("confirm_yes_")) {
+      const parts = customId.split("_");
+      const squadId = parts[2];
+      const channel = btn.channel as TextChannel;
+      await btn.update({ content: `Setting squad link to https://narrow.one/${squadId}...`, components: [] });
+      await setTopic(channel, squadId);
+    } else if (customId.startsWith("confirm_no_")) {
+      await btn.update({ content: "Ignored.", components: [] });
+    }
+    return;
+  }
 
-  if (customId.startsWith("confirm_yes_")) {
-    const parts = customId.split("_");
-    const squadId = parts[2];
-    const channel = btn.channel as TextChannel;
+  // Slash commands
+  if (interaction.isChatInputCommand()) {
+    const cmd = interaction as ChatInputCommandInteraction;
 
-    await btn.update({ content: `Setting squad link to https://narrow.one/${squadId}...`, components: [] });
-    await setTopic(channel, squadId);
-  } else if (customId.startsWith("confirm_no_")) {
-    await btn.update({ content: "Ignored.", components: [] });
+    if (cmd.commandName === "add" && cmd.options.getSubcommand() === "strike") {
+      const target = cmd.options.getUser("user", true);
+      const strikes = loadStrikes();
+      const current = strikes[target.id] ?? 0;
+      const newCount = current + 1;
+      strikes[target.id] = newCount;
+      saveStrikes(strikes);
+
+      await cmd.reply({
+        content: `${target} now has **Strike ${newCount}**.`,
+        allowedMentions: { users: [target.id] },
+      });
+    }
   }
 });
 
