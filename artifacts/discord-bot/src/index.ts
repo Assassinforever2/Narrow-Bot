@@ -118,9 +118,9 @@ client.on(Events.MessageCreate, async (message) => {
 
   try {
     await message.reply({
-      content: `${message.author} Is \`${squadId}\` a valid squad code?`,
+      content: `Is \`${squadId}\` a valid squad code?`,
       components: [row],
-      allowedMentions: { users: [message.author.id] },
+      allowedMentions: { repliedUser: true },
     });
   } catch (err) {
     console.error("Failed to send confirmation message:", err);
