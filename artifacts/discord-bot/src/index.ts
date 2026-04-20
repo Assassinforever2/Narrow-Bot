@@ -237,6 +237,12 @@ async function registerCommands(clientId: string, guildId: string) {
                 { name: "Rule 6 – Follow Discord's Terms of Service", value: 6 },
               ],
             },
+            {
+              name: "message_id",
+              description: "ID of the message that caused the strike (bot will reply to it)",
+              type: ApplicationCommandOptionType.String,
+              required: false,
+            },
           ],
         },
       ],
@@ -384,6 +390,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       const target = cmd.options.getUser("user", true);
       const ruleNumber = cmd.options.getInteger("rule", true);
+      const messageId = cmd.options.getString("message_id");
       const ruleDescriptions: Record<number, string> = {
         1: "Respectful Communication",
         2: "No Offensive Content",
@@ -398,6 +405,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
       strikes[target.id] = newCount;
       saveStrikes(strikes);
 
+      // Helper: reply to a specific message or send standalone
+      const sendStrikeMessage = async (content: string) => {
+        const channel = cmd.channel as TextChannel;
+        if (messageId) {
+          try {
+            const targetMsg = await channel.messages.fetch(messageId);
+            await targetMsg.reply({ content, allowedMentions: { users: [target.id] } });
+            return;
+          } catch {
+            console.error(`Could not fetch message ${messageId}, sending standalone instead.`);
+          }
+        }
+        await channel.send({ content, allowedMentions: { users: [target.id] } });
+      };
+
       const guild = cmd.guild;
       if (guild) {
         try {
@@ -408,10 +430,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             await member.kick(`Reached maximum strikes (${current} strikes)`);
             strikes[target.id] = 0;
             saveStrikes(strikes);
-            await (cmd.channel as TextChannel).send({
-              content: `Strike was added to ${target} for breaking Rule ${ruleNumber}: **${ruleDescriptions[ruleNumber]}**! They had **Strike ${current}** and have been **kicked** from the server.`,
-              allowedMentions: { users: [target.id] },
-            });
+            await sendStrikeMessage(`Strike was added to ${target} for breaking Rule ${ruleNumber}: **${ruleDescriptions[ruleNumber]}**! They had **Strike ${current}** and have been **kicked** from the server.`);
             await cmd.deleteReply();
             return;
           }
@@ -450,10 +469,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         5: "1 day timeout",
       };
       const timeoutNote = timeoutLabels[newCount] ? ` — ${timeoutLabels[newCount]} applied` : "";
-      await (cmd.channel as TextChannel).send({
-        content: `Strike was added to ${target} for breaking Rule ${ruleNumber}: **${ruleDescriptions[ruleNumber]}**! They now have **Strike ${newCount}**.${timeoutNote}`,
-        allowedMentions: { users: [target.id] },
-      });
+      await sendStrikeMessage(`Strike was added to ${target} for breaking Rule ${ruleNumber}: **${ruleDescriptions[ruleNumber]}**! They now have **Strike ${newCount}**.${timeoutNote}`);
       await cmd.deleteReply();
     }
 
