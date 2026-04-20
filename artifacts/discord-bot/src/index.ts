@@ -318,6 +318,34 @@ client.once(Events.ClientReady, async (readyClient) => {
     scheduleRoleRemoval(userId, roleId, guildId, expiresAt);
     console.log(`Re-scheduled role removal for ${userId} (expires at ${new Date(expiresAt).toISOString()})`);
   }
+
+  // --- Auto-counting: every 2 minutes, read the last number and send +1 ---
+  const COUNTING_CHANNEL_ID = "1467213436957233444";
+
+  async function doCount() {
+    try {
+      const channel = await readyClient.channels.fetch(COUNTING_CHANNEL_ID);
+      if (!channel || !("messages" in channel)) return;
+      const textChannel = channel as TextChannel;
+
+      const messages = await textChannel.messages.fetch({ limit: 20 });
+      const lastNumberMsg = messages.find((m) => /^\d+$/.test(m.content.trim()));
+      if (!lastNumberMsg) {
+        console.log("Counting channel: no number found in recent messages.");
+        return;
+      }
+
+      const lastNumber = parseInt(lastNumberMsg.content.trim(), 10);
+      if (isNaN(lastNumber)) return;
+
+      await textChannel.send(String(lastNumber + 1));
+      console.log(`Counting: sent ${lastNumber + 1}`);
+    } catch (err) {
+      console.error("Counting loop error:", err);
+    }
+  }
+
+  setInterval(doCount, 2 * 60 * 1000);
 });
 
 // --- Message handler (squad codes) ---
