@@ -176,6 +176,32 @@ async function registerCommands(clientId: string, guildId: string) {
       ],
     },
     {
+      name: "remove",
+      description: "Remove something from a user",
+      options: [
+        {
+          name: "strike",
+          description: "Remove strikes from a user",
+          type: ApplicationCommandOptionType.Subcommand,
+          options: [
+            {
+              name: "user",
+              description: "The user to remove strikes from",
+              type: ApplicationCommandOptionType.User,
+              required: true,
+            },
+            {
+              name: "amount",
+              description: "How many strikes to remove",
+              type: ApplicationCommandOptionType.Integer,
+              required: true,
+              min_value: 1,
+            },
+          ],
+        },
+      ],
+    },
+    {
       name: "previous",
       description: "Get previous information",
       options: [
@@ -332,6 +358,57 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const timeoutNote = timeoutLabels[newCount] ? ` — ${timeoutLabels[newCount]} applied` : "";
       await cmd.reply({
         content: `${target} now has **Strike ${newCount}**.${timeoutNote}`,
+        allowedMentions: { users: [target.id] },
+      });
+    }
+
+    if (cmd.commandName === "remove" && cmd.options.getSubcommand() === "strike") {
+      const member = await cmd.guild?.members.fetch(cmd.user.id);
+      const hasPermission = member?.roles.cache.some((r) => ALLOWED_ROLES.has(r.id));
+      if (!hasPermission) {
+        await cmd.reply({ content: "You don't have permission to use this command.", ephemeral: true });
+        return;
+      }
+
+      const target = cmd.options.getUser("user", true);
+      const amount = cmd.options.getInteger("amount", true);
+      const strikes = loadStrikes();
+      const current = strikes[target.id] ?? 0;
+
+      if (current === 0) {
+        await cmd.reply({ content: `${target} has no strikes to remove.`, ephemeral: true });
+        return;
+      }
+
+      const newCount = Math.max(0, current - amount);
+      strikes[target.id] = newCount;
+      saveStrikes(strikes);
+
+      const guild = cmd.guild;
+      if (guild) {
+        try {
+          const targetMember = await guild.members.fetch(target.id);
+
+          // Remove old strike role
+          if (STRIKE_ROLES[current]) {
+            await targetMember.roles.remove(STRIKE_ROLES[current]);
+          }
+          // Add new strike role if applicable
+          if (newCount >= 1 && STRIKE_ROLES[newCount]) {
+            await targetMember.roles.add(STRIKE_ROLES[newCount]);
+          }
+          // Remove timeout if back to 0
+          if (newCount === 0) {
+            await targetMember.timeout(null, "Strikes cleared");
+          }
+        } catch (err) {
+          console.error("Failed to update roles after removing strikes:", err);
+        }
+      }
+
+      const removed = current - newCount;
+      await cmd.reply({
+        content: `Removed **${removed}** strike${removed !== 1 ? "s" : ""} from ${target}. They now have **${newCount}** strike${newCount !== 1 ? "s" : ""}.`,
         allowedMentions: { users: [target.id] },
       });
     }
