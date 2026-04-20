@@ -313,11 +313,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const cmd = interaction as ChatInputCommandInteraction;
 
     if (cmd.commandName === "add" && cmd.options.getSubcommand() === "strike") {
+      await cmd.deferReply({ ephemeral: true });
+
       // Check if the invoker has an allowed role
       const member = await cmd.guild?.members.fetch(cmd.user.id);
       const hasPermission = member?.roles.cache.some((r) => ALLOWED_ROLES.has(r.id));
       if (!hasPermission) {
-        await cmd.reply({ content: "You don't have permission to use this command.", ephemeral: true });
+        await cmd.editReply({ content: "You don't have permission to use this command." });
         return;
       }
 
@@ -347,10 +349,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
             await member.kick(`Reached maximum strikes (${current} strikes)`);
             strikes[target.id] = 0;
             saveStrikes(strikes);
-            await cmd.reply({
+            await (cmd.channel as TextChannel).send({
               content: `Strike was added to ${target} for breaking Rule ${ruleNumber}: **${ruleDescriptions[ruleNumber]}**! They had **Strike ${current}** and have been **kicked** from the server.`,
               allowedMentions: { users: [target.id] },
             });
+            await cmd.deleteReply();
             return;
           }
 
@@ -379,17 +382,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
         5: "1 day timeout",
       };
       const timeoutNote = timeoutLabels[newCount] ? ` — ${timeoutLabels[newCount]} applied` : "";
-      await cmd.reply({
+      await (cmd.channel as TextChannel).send({
         content: `Strike was added to ${target} for breaking Rule ${ruleNumber}: **${ruleDescriptions[ruleNumber]}**! They now have **Strike ${newCount}**.${timeoutNote}`,
         allowedMentions: { users: [target.id] },
       });
+      await cmd.deleteReply();
     }
 
     if (cmd.commandName === "remove" && cmd.options.getSubcommand() === "strike") {
+      await cmd.deferReply({ ephemeral: true });
+
       const member = await cmd.guild?.members.fetch(cmd.user.id);
       const hasPermission = member?.roles.cache.some((r) => ALLOWED_ROLES.has(r.id));
       if (!hasPermission) {
-        await cmd.reply({ content: "You don't have permission to use this command.", ephemeral: true });
+        await cmd.editReply({ content: "You don't have permission to use this command." });
         return;
       }
 
@@ -399,7 +405,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const current = strikes[target.id] ?? 0;
 
       if (current === 0) {
-        await cmd.reply({ content: `${target} has no strikes to remove.`, ephemeral: true });
+        await cmd.editReply({ content: `${target} has no strikes to remove.` });
         return;
       }
 
@@ -430,10 +436,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
 
       const removed = current - newCount;
-      await cmd.reply({
+      await (cmd.channel as TextChannel).send({
         content: `Removed **${removed}** strike${removed !== 1 ? "s" : ""} from ${target}. They now have **${newCount}** strike${newCount !== 1 ? "s" : ""}.`,
         allowedMentions: { users: [target.id] },
       });
+      await cmd.deleteReply();
     }
 
     if (cmd.commandName === "previous" && cmd.options.getSubcommand() === "code") {
