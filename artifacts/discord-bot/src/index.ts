@@ -171,6 +171,20 @@ async function registerCommands(clientId: string, guildId: string) {
               type: ApplicationCommandOptionType.User,
               required: true,
             },
+            {
+              name: "rule",
+              description: "Which rule was broken",
+              type: ApplicationCommandOptionType.Integer,
+              required: true,
+              choices: [
+                { name: "Rule 1 – Respectful Communication", value: 1 },
+                { name: "Rule 2 – No Offensive Content", value: 2 },
+                { name: "Rule 3 – No Spam", value: 3 },
+                { name: "Rule 4 – Respect Privacy", value: 4 },
+                { name: "Rule 5 – Participate", value: 5 },
+                { name: "Rule 6 – Follow Discord's Terms of Service", value: 6 },
+              ],
+            },
           ],
         },
       ],
@@ -308,6 +322,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
 
       const target = cmd.options.getUser("user", true);
+      const ruleNumber = cmd.options.getInteger("rule", true);
+      const ruleDescriptions: Record<number, string> = {
+        1: "Respectful Communication",
+        2: "No Offensive Content",
+        3: "No Spam",
+        4: "Respect Privacy",
+        5: "Participate",
+        6: "Follow Discord's Terms of Service",
+      };
       const strikes = loadStrikes();
       const current = strikes[target.id] ?? 0;
       const newCount = current + 1;
@@ -325,7 +348,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             strikes[target.id] = 0;
             saveStrikes(strikes);
             await cmd.reply({
-              content: `${target} had **Strike ${current}** and has been **kicked** from the server.`,
+              content: `Strike was added to ${target} for breaking Rule ${ruleNumber}: **${ruleDescriptions[ruleNumber]}**! They had **Strike ${current}** and have been **kicked** from the server.`,
               allowedMentions: { users: [target.id] },
             });
             return;
@@ -357,7 +380,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       };
       const timeoutNote = timeoutLabels[newCount] ? ` — ${timeoutLabels[newCount]} applied` : "";
       await cmd.reply({
-        content: `${target} now has **Strike ${newCount}**.${timeoutNote}`,
+        content: `Strike was added to ${target} for breaking Rule ${ruleNumber}: **${ruleDescriptions[ruleNumber]}**! They now have **Strike ${newCount}**.${timeoutNote}`,
         allowedMentions: { users: [target.id] },
       });
     }
