@@ -78,6 +78,52 @@ function saveStrikes(strikes: Record<string, number>) {
   writeFileSync(STRIKES_FILE, JSON.stringify(strikes, null, 2));
 }
 
+// --- Strike role expiration storage (336 hours) ---
+
+const STRIKE_EXPIRY_MS = 336 * 60 * 60 * 1000;
+
+type RoleExpiration = { roleId: string; guildId: string; expiresAt: number };
+const EXPIRATIONS_FILE = "role_expirations.json";
+
+function loadExpirations(): Record<string, RoleExpiration> {
+  if (!existsSync(EXPIRATIONS_FILE)) return {};
+  try {
+    return JSON.parse(readFileSync(EXPIRATIONS_FILE, "utf-8"));
+  } catch {
+    return {};
+  }
+}
+
+function saveExpirations(data: Record<string, RoleExpiration>) {
+  writeFileSync(EXPIRATIONS_FILE, JSON.stringify(data, null, 2));
+}
+
+function scheduleRoleRemoval(userId: string, roleId: string, guildId: string, expiresAt: number) {
+  const delay = Math.max(0, expiresAt - Date.now());
+  setTimeout(async () => {
+    try {
+      const guild = await client.guilds.fetch(guildId);
+      const member = await guild.members.fetch(userId);
+      await member.roles.remove(roleId);
+
+      const strikes = loadStrikes();
+      if ((strikes[userId] ?? 0) > 0) {
+        strikes[userId] -= 1;
+        if (strikes[userId] === 0) delete strikes[userId];
+        saveStrikes(strikes);
+      }
+
+      const expirations = loadExpirations();
+      delete expirations[userId];
+      saveExpirations(expirations);
+
+      console.log(`Auto-removed strike role for user ${userId} after 336 hours.`);
+    } catch (err) {
+      console.error(`Failed to auto-remove strike role for ${userId}:`, err);
+    }
+  }, delay);
+}
+
 // --- Code history storage ---
 
 const CODES_FILE = "codes.json";
@@ -253,6 +299,13 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (err) {
     console.error("Failed to fetch channel for guild ID:", err);
   }
+
+  // Re-schedule any pending strike role removals that survived a restart
+  const expirations = loadExpirations();
+  for (const [userId, { roleId, guildId, expiresAt }] of Object.entries(expirations)) {
+    scheduleRoleRemoval(userId, roleId, guildId, expiresAt);
+    console.log(`Re-scheduled role removal for ${userId} (expires at ${new Date(expiresAt).toISOString()})`);
+  }
 });
 
 // --- Message handler (squad codes) ---
@@ -369,6 +422,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
           if (STRIKE_TIMEOUTS[newCount]) {
             await member.timeout(STRIKE_TIMEOUTS[newCount], `Strike ${newCount}`);
           }
+
+          // Schedule automatic role removal after 336 hours
+          if (STRIKE_ROLES[newCount]) {
+            const expiresAt = Date.now() + STRIKE_EXPIRY_MS;
+            const expirations = loadExpirations();
+            expirations[target.id] = { roleId: STRIKE_ROLES[newCount], guildId: guild.id, expiresAt };
+            saveExpirations(expirations);
+            scheduleRoleRemoval(target.id, STRIKE_ROLES[newCount], guild.id, expiresAt);
+          }
         } catch (err) {
           console.error("Failed to apply strike:", err);
         }
@@ -430,6 +492,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
           if (newCount === 0) {
             await targetMember.timeout(null, "Strikes cleared");
           }
+
+          // Update or clear the expiration entry
+          const expirations = loadExpirations();
+          if (newCount === 0) {
+            delete expirations[target.id];
+          } else if (STRIKE_ROLES[newCount]) {
+            // Keep the existing expiry time but update the role ID to the new level
+            if (expirations[target.id]) {
+              expirations[target.id].roleId = STRIKE_ROLES[newCount];
+            }
+          }
+          saveExpirations(expirations);
         } catch (err) {
           console.error("Failed to update roles after removing strikes:", err);
         }
