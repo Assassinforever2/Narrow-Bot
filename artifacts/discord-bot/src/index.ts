@@ -101,6 +101,13 @@ function saveExpirations(data: Record<string, RoleExpiration>) {
 function scheduleRoleRemoval(userId: string, roleId: string, guildId: string, expiresAt: number) {
   const delay = Math.max(0, expiresAt - Date.now());
   setTimeout(async () => {
+    // If the stored expiry no longer matches, a newer strike was added — abort
+    const expirations = loadExpirations();
+    if (!expirations[userId] || expirations[userId].expiresAt !== expiresAt) {
+      console.log(`Skipping stale role removal timer for user ${userId}.`);
+      return;
+    }
+
     try {
       const guild = await client.guilds.fetch(guildId);
       const member = await guild.members.fetch(userId);
@@ -113,7 +120,6 @@ function scheduleRoleRemoval(userId: string, roleId: string, guildId: string, ex
         saveStrikes(strikes);
       }
 
-      const expirations = loadExpirations();
       delete expirations[userId];
       saveExpirations(expirations);
 
